@@ -73,13 +73,11 @@ public class StandardServerBuilder implements ServerBuilder {
 
   @Override
   public ServerConfigurationContext createServerConfigurationContext(String id, StageManager stageManager,
-                                                                     DSOChannelManager channelManager,
                                                                      ChannelStatsImpl channelStats,
                                                                      L2Coordinator coordinator,
                                                                      ServerClientHandshakeManager clientHandshakeManager,
                                                                      ConnectionIDFactory connectionIdFactory) {
     return new ServerConfigurationContextImpl(id, stageManager,
-        channelManager,
         clientHandshakeManager, channelStats, coordinator
     );
   }

@@ -55,6 +55,7 @@ import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -146,7 +147,7 @@ public class StateManagerImplTest {
 
       L2Coordinator l2CoordinatorMock = mock(L2Coordinator.class);
       when(l2CoordinatorMock.getStateManager()).thenReturn(stateManagers[i]);
-      ServerConfigurationContext serverConfigurationContextMock = new ServerConfigurationContextImpl("", stageManagers[i], null, null, null, l2CoordinatorMock);
+      ServerConfigurationContext serverConfigurationContextMock = new ServerConfigurationContextImpl("", stageManagers[i], null, null, l2CoordinatorMock);
       stageManagers[i].startAll(serverConfigurationContextMock, new ArrayList<>());
     }
   }
@@ -335,6 +336,42 @@ public class StateManagerImplTest {
   public void testStateConversion() {
     ServerMode mode = StateManager.convert(StateManager.ACTIVE_COORDINATOR);
     com.tc.util.Assert.assertEquals(ServerMode.ACTIVE, mode);
+  }
+
+  @Test
+  public void testMoveToStopStateIfCurrentStateIsValid() {
+    StateManagerImpl mgr = stateManagers[0];
+    Assert.assertEquals(ServerMode.INITIAL, mgr.getCurrentMode());
+
+    Assert.assertTrue(mgr.moveToStopStateIf(EnumSet.of(ServerMode.INITIAL, ServerMode.START)));
+
+    Assert.assertEquals(ServerMode.STOP, mgr.getCurrentMode());
+  }
+
+  @Test
+  public void testMoveToStopStateIfCurrentStateIsNotValid() {
+    StateManagerImpl mgr = stateManagers[0];
+    Assert.assertEquals(ServerMode.INITIAL, mgr.getCurrentMode());
+
+    Assert.assertFalse(mgr.moveToStopStateIf(EnumSet.of(ServerMode.ACTIVE, ServerMode.PASSIVE)));
+    Assert.assertEquals("state must be unchanged when stop is denied", ServerMode.INITIAL, mgr.getCurrentMode());
+
+    Assert.assertFalse(mgr.moveToStopStateIf(Collections.emptySet()));
+    Assert.assertEquals("state must be unchanged when stop is denied", ServerMode.INITIAL, mgr.getCurrentMode());
+  }
+
+  @Test
+  public void testMoveToStopStateIfEvaluatesAgainstCurrentState() {
+    StateManagerImpl mgr = stateManagers[0];
+    mgr.moveToDiagnosticMode();
+    Assert.assertEquals(ServerMode.DIAGNOSTIC, mgr.getCurrentMode());
+
+    // INITIAL is no longer the current state so it must not permit the stop
+    Assert.assertFalse(mgr.moveToStopStateIf(EnumSet.of(ServerMode.INITIAL)));
+    Assert.assertEquals(ServerMode.DIAGNOSTIC, mgr.getCurrentMode());
+
+    Assert.assertTrue(mgr.moveToStopStateIf(EnumSet.of(ServerMode.DIAGNOSTIC)));
+    Assert.assertEquals(ServerMode.STOP, mgr.getCurrentMode());
   }
 
   @Test
