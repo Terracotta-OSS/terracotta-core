@@ -318,7 +318,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
   private IStripeMonitoring getIStripeMonitoringService(long consumerID) {
     Collection<IStripeMonitoring> collectors = this.globalRegistry.subRegistry(consumerID).getServices(new BasicServiceConfiguration<>(IStripeMonitoring.class));
     if(collectors != null) {
-      return new IStripeMonitoringWrapper(collectors, LOGGER);
+      return new IStripeMonitoringWrapper(null != this.cachedTreeRoot, collectors, LOGGER);
     }
     return null;
   }
