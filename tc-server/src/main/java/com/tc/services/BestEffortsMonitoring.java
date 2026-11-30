@@ -66,7 +66,7 @@ public class BestEffortsMonitoring {
       Collection<IStripeMonitoring> underlyingCollector = globalRegistry.subRegistry(perConsumerEntry.getKey()).getServices(new BasicServiceConfiguration<>(IStripeMonitoring.class));
       // NOTE:  We assert that there _is_ a registry for IStripeMonitoring if we received this call.
       Assert.assertNotNull(underlyingCollector);
-      collector = new IStripeMonitoringWrapper(underlyingCollector, LOGGER);
+      collector = new IStripeMonitoringWrapper(false, underlyingCollector, LOGGER);
       collector.serverDidBecomeActive(thisServer);
 
       for (Map.Entry<String, Serializable> entry : perConsumerEntry.getValue().entrySet()) {

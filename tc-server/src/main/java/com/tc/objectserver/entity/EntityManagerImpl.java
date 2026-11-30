@@ -405,7 +405,7 @@ public class EntityManagerImpl implements EntityManager {
       Map<String, Object> stats = value.convert();
       schedule.put(type, stats);
     }
-    entityMap.put("typeSchduleRuntimes", schedule);
+    entityMap.put("typeScheduleRuntimes", schedule);
 
     List<Map<String, Object>> copy  = new ArrayList<>(entityIndex.size());
     entityMap.put("entities", copy);

@@ -66,7 +66,7 @@ public class IStripeMonitoringWrapperTest {
     PlatformServer self = mock(PlatformServer.class);
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(true, Collections.singletonList(under), logger);
     // instance is passive
     instance.addNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under, never()).addNode(any(), any(), any(), any());
@@ -83,7 +83,7 @@ public class IStripeMonitoringWrapperTest {
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     when(under.requiresLocalDeliveryOnPassive()).thenReturn(Boolean.TRUE);
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(true, Collections.singletonList(under), logger);
     // instance is passive
     instance.addNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under).addNode(any(), any(), any(), any());
@@ -100,7 +100,7 @@ public class IStripeMonitoringWrapperTest {
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     Mockito.doCallRealMethod().when(under).replayNode(any(), any(), any(), any());
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(false, Collections.singletonList(under), logger);
     // instance is passive
     instance.replayNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under).addNode(any(), any(), any(), any());
@@ -115,7 +115,7 @@ public class IStripeMonitoringWrapperTest {
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     Mockito.doNothing().when(under).replayNode(any(), any(), any(), any());
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(false, Collections.singletonList(under), logger);
     // instance is passive
     instance.replayNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under, never()).addNode(any(), any(), any(), any());

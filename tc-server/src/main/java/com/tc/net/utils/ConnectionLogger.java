@@ -56,6 +56,10 @@ public class ConnectionLogger implements TCConnectionEventListener {
     props.setProperty("error", String.valueOf(errorEvent.getException().getMessage()));
     props.setProperty("messageContext", String.valueOf(errorEvent.getMessageContext()));
     GuardianContext.validate(Guardian.Op.SECURITY_OP, "connection error event", props);
+
+    props = connectionProperties(errorEvent);
+    props.setProperty("error", String.valueOf(errorEvent.getException().getMessage()));
+    props.setProperty("messageContext", String.valueOf(errorEvent.getMessageContext()));
     this.collector.connectionClosed(errorEvent.getSource(), props);
   }
 
