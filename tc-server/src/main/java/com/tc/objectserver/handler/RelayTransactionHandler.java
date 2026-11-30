@@ -137,7 +137,7 @@ public class RelayTransactionHandler {
     }
 
     active = stateMgr.getActiveNodeID();
-    TCLogging.getConsoleLogger().info("remote node connected for duplication {} active is: {} current state is:", node, active, stateMgr.getCurrentMode());
+    TCLogging.getConsoleLogger().info("remote node connected for duplication {} active is: {} current state is: {}", node, active, stateMgr.getCurrentMode());
     if (stateMgr.getCurrentMode() == ServerMode.RELAY && !active.isNull() && endTarget.isNull()) {
       boolean replayed = replayHistory(new GroupMessageBatchContext<>(RelayTransactionHandler::createRelayMessage, groupManager, node, Integer.MAX_VALUE, 1, n->sendToRelayTarget(getBatch())), 0L);
       Assert.assertFalse(replayed);
