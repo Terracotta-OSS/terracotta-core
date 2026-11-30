@@ -87,7 +87,7 @@ public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceP
       ServiceProvider init = inits.next();
       if (!init.initialize(configuration.get(init), platformConfiguration)) {
         logger.error("service provider not properly initialized " + init);
-        serviceProviders.remove(init);
+        inits.remove();
       }
     }
   }
