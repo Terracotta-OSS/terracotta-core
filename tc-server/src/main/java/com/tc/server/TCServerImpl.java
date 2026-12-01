@@ -73,7 +73,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import javax.management.MBeanServerFactory;
-import org.terracotta.monitoring.PlatformSystem;
+import org.terracotta.monitoring.ServerObservable;
 
 import org.terracotta.server.StopAction;
 
@@ -442,7 +442,7 @@ public class TCServerImpl extends SEDA implements TCServer {
   }
 
   @Override
-  public Map<String, ?> queryServerState(PlatformSystem subsystem) {
+  public <T extends ServerObservable> T queryServerState(Class<T> subsystem) {
     return dsoServer.queryPlatformState(subsystem);
   }
 

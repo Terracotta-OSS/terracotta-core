@@ -239,7 +239,7 @@ import com.tc.net.utils.ConnectionLogger;
 import com.tc.object.tx.TransactionID;
 import com.tc.objectserver.api.ServerEntityRequest;
 import com.tc.objectserver.core.impl.MonitoringProducerMultiplexor;
-import com.tc.objectserver.entity.EntityInvokeCountProvider;
+import com.tc.objectserver.entity.EntityInvokeCountParser;
 import com.tc.objectserver.handler.DuplicationTransactionHandler;
 import com.tc.objectserver.handler.PassiveAckSender;
 import static com.tc.objectserver.handler.PassiveAckSender.decodeReplicationType;
@@ -255,7 +255,9 @@ import com.tc.util.version.DefaultVersionCompatibility;
 import static java.lang.Integer.max;
 import java.util.concurrent.Future;
 import org.terracotta.configuration.ConfigurationException;
+import org.terracotta.monitoring.EntityInvokeMetrics;
 import org.terracotta.monitoring.PlatformSystem;
+import org.terracotta.monitoring.ServerObservable;
 
 /**
  * Startup and shutdown point. Builds and starts the server
@@ -320,7 +322,7 @@ public class DistributedObjectServer {
     this.seda = seda;
     this.server = server;
     this.serverBuilder = createServerBuilder(configSetupManager.getGroupConfiguration().getCurrentNode(), logger, server);
-    this.serviceRegistry = new TerracottaServiceProviderRegistryImpl();
+    this.serviceRegistry = new TerracottaServiceProviderRegistryImpl(configSetupManager.getServiceLocator());
     this.topologyManager = new TopologyManager(this.configSetupManager.getGroupConfiguration().getCurrentNode(), ()-> {
         return this.configSetupManager.getGroupConfiguration().getConfiguredNodes();
       }, ()-> {
@@ -424,7 +426,14 @@ public class DistributedObjectServer {
     }
   }
 
-  public Map<String, ?> queryPlatformState(PlatformSystem subsystem) {
+  public <T extends ServerObservable> T queryPlatformState(Class<T> subsystem) {
+    if (subsystem.isAssignableFrom(EntityInvokeMetrics.class)) {
+      return subsystem.cast(new EntityInvokeCountParser(queryPlatformState(PlatformSystem.ENTITY_MANAGER)));
+    }
+    return null;
+  }
+
+  private Map<String, ?> queryPlatformState(PlatformSystem subsystem) {
     switch (subsystem) {
       case STAGE_MANAGER -> {
         return this.seda.getStageManager().getStateMap();
@@ -755,7 +764,6 @@ public class DistributedObjectServer {
     ClientEntityStateManager clientEntityStateManager = new ClientEntityStateManagerImpl();
 
     entityManager = new EntityManagerImpl(this.serviceRegistry, clientEntityStateManager, eventCollector, processor, this::flushLocalPipeline, this.configSetupManager.getServiceLocator());
-    this.serviceRegistry.registerImplementationProvided(new EntityInvokeCountProvider(entityManager));
 
     // We need to set up a stage to point at the ProcessTransactionHandler and we also need to register it for events, below.
     final ProcessTransactionHandler processTransactionHandler = new ProcessTransactionHandler(this.persistor, channelManager, entityManager);
@@ -1216,7 +1224,7 @@ public class DistributedObjectServer {
 //  must do this because the replicated state when it comes to clients, may not include all the references
 //  to clients that were in the midst of cleaning up after disconnection.
           existingClients.addAll(entityManager.resetReferences());
-          ;
+
           Set<ConnectionID> existingConnections = existingClients.stream()
               .map(cid->new ConnectionID(ConnectionID.NULL_JVM_ID, cid.toLong(), stripeIDStateManager.getStripeID().getName())).collect(Collectors.toSet());
           getContext().getClientHandshakeManager().setStarting(existingClients);

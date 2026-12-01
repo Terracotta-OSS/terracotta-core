@@ -28,8 +28,7 @@ import com.tc.util.State;
 import org.terracotta.server.StopAction;
 
 import java.util.List;
-import java.util.Map;
-import org.terracotta.monitoring.PlatformSystem;
+import org.terracotta.monitoring.ServerObservable;
 
 public interface TCServer extends Pauseable {
   String[] processArguments();
@@ -96,5 +95,5 @@ public interface TCServer extends Pauseable {
 
   boolean replicaFailoverToActive();
 
-  Map<String, ?> queryServerState(PlatformSystem subsystem);
+  <T extends ServerObservable> T queryServerState(Class<T> subsystem);
 }

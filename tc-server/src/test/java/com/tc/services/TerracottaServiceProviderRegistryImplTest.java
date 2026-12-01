@@ -17,6 +17,7 @@
  */
 package com.tc.services;
 
+import com.tc.classloader.ServiceLocator;
 import com.tc.config.ServerConfigurationManager;
 import org.junit.Assert;
 import org.junit.Before;
@@ -44,7 +45,7 @@ public class TerracottaServiceProviderRegistryImplTest {
   @Before
   public void setUp() throws Exception {
     ServerEnv.setDefaultServer(mock(Server.class));
-    registry = new TerracottaServiceProviderRegistryImpl();
+    registry = new TerracottaServiceProviderRegistryImpl(mock(ServiceLocator.class));
     configuration = mock(ServerConfigurationManager.class);
     platformConfiguration = mock(PlatformConfiguration.class);
   }

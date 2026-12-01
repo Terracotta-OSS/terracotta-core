@@ -26,7 +26,6 @@ import org.terracotta.monitoring.PlatformStopException;
 import org.terracotta.server.ServerJMX;
 import org.terracotta.server.StopAction;
 
-import com.tc.classloader.ServiceLocator;
 import com.tc.config.ServerConfigurationManager;
 import com.tc.l2.logging.TCLogbackLogging;
 import com.tc.logging.TCLogging;
@@ -34,19 +33,17 @@ import com.tc.objectserver.core.impl.GuardianContext;
 import com.tc.spi.Pauseable;
 import com.tc.spi.SPIServer;
 import java.util.Properties;
-import org.terracotta.monitoring.PlatformSystem;
+import org.terracotta.monitoring.ServerObservable;
 
 public class PauseableServer implements Pauseable, SPIServer {
     private final TCServerImpl impl;
     private final ServerConfigurationManager config;
     private final List<String> args;
-    private final ServiceLocator loader;
 
-    public PauseableServer(ServerConfigurationManager config, List<String> args, ServiceLocator loader, TCServerImpl impl) {
+    public PauseableServer(ServerConfigurationManager config, List<String> args, TCServerImpl impl) {
         this.impl = impl;
         this.config = config;
         this.args = args;
-        this.loader = loader;
     }
 
     @Override
@@ -190,7 +187,7 @@ public class PauseableServer implements Pauseable, SPIServer {
     }
 
     @Override
-    public Map<String, ?> queryClusterState(PlatformSystem part) {
+    public <T extends ServerObservable> T queryClusterState(Class<T> part) {
       return impl.queryServerState(part);
     }
 
@@ -202,11 +199,6 @@ public class PauseableServer implements Pauseable, SPIServer {
     @Override
     public ClassLoader getServiceClassLoader(ClassLoader parent, Class<?>... serviceClasses) {
         return new ServiceClassLoader(parent, serviceClasses);
-    }
-
-    @Override
-    public <T> List<Class<? extends T>> getImplementations(Class<T> serviceClasses) {
-        return loader.getImplementations(serviceClasses);
     }
 
     @Override

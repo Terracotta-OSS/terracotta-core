@@ -16,10 +16,10 @@
  */
 package org.terracotta.server;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.terracotta.monitoring.PlatformSystem;
+import org.terracotta.monitoring.ServerObservable;
 
 /**
  *
@@ -153,13 +153,14 @@ public interface Server {
    * @return
    */
   String getClusterState();
-    /**
+  /**
    * Query a part of the server's state
    *
+   * @param <T> the observable type
    * @param part which subsystem of the server to query
    * @return
    */
-  Map<String, ?> queryClusterState(PlatformSystem part);
+  <T extends ServerObservable> T queryClusterState(Class<T> part);
   /**
    * The current configuration in string form.
    *
@@ -172,12 +173,6 @@ public interface Server {
    * @return
    */
   ClassLoader getServiceClassLoader(ClassLoader parent, Class<?>...serviceClasses);
-  /**
-   * The current service implementations for a given service class
-   *
-   * @return
-   */
-  <T> List<Class<? extends T>> getImplementations(Class<T> serviceClasses);
   /**
    * Return the JMX subsystem for the server
    *

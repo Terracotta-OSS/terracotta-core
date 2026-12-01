@@ -42,11 +42,6 @@ public class PassthroughPlatformService implements PlatformService {
   }
 
   @Override
-  public Map<String, ?> queryPlatformState(PlatformSystem subsystem) {
-    return passthroughServer.queryPlaformState(subsystem);
-  }
-
-  @Override
   public void stopPlatform() {
     stopPlatform(RestartMode.STOP_ONLY);
   }

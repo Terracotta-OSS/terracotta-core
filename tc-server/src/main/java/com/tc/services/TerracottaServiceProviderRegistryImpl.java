@@ -18,6 +18,7 @@
 package com.tc.services;
 
 import com.tc.classloader.BuiltinService;
+import com.tc.classloader.ServiceLocator;
 import com.tc.config.ServerConfigurationManager;
 
 import org.slf4j.Logger;
@@ -43,13 +44,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.terracotta.server.ServerEnv;
 
 
 
 public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceProviderRegistry {
   private static final Logger logger = LoggerFactory.getLogger(TerracottaServiceProviderRegistryImpl.class);
 
+  private final ServiceLocator  loader;
   // We need to hold on to the configuration when we are initialized so we can give it to services registered later as
   //  built-ins.
   private final Set<ServiceProvider> serviceProviders = new LinkedHashSet<>();
@@ -57,6 +58,10 @@ public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceP
 
   // In order to prevent ordering errors during start-up, we will set a flag when we hand out sub-registries and make sure that we haven't done that when registering a service.
   private boolean hasCreatedSubRegistries;
+
+  public TerracottaServiceProviderRegistryImpl(ServiceLocator loader) {
+    this.loader = loader;
+  }
 
   @Override
   public void initialize(PlatformConfiguration platformConfiguration, ServerConfigurationManager configuration) {
@@ -110,7 +115,7 @@ public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceP
   }
 
   private void loadClasspathBuiltins() {
-    List<Class<? extends ServiceProvider>> providers = ServerEnv.getServer().getImplementations(ServiceProvider.class);
+    List<Class<? extends ServiceProvider>> providers = loader.getImplementations(ServiceProvider.class);
     for (Class<? extends ServiceProvider> clazz : providers) {
       try {
         if (!clazz.isAnnotationPresent(BuiltinService.class)) {
