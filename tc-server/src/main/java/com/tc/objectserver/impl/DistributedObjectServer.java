@@ -418,51 +418,57 @@ public class DistributedObjectServer {
   }
 
   private Map<String, ?> queryPlatformState(PlatformSystem subsystem) {
-    switch (subsystem) {
-      case STAGE_MANAGER -> {
-        return this.seda.getStageManager().getStateMap();
-      }
-      case CLIENT_COMMS -> {
-        return this.communicationsManager.getStateMap();
-      }
-      case PERSISTOR -> {
-        return this.persistor.getStateMap();
-      }
-      case GROUP_COMMS -> {
-        return this.groupCommManager.getStateMap();
-      }
-      case COORDINATOR -> {
-        return this.l2Coordinator.getStateMap();
-      }
-      case ENTITY_MANAGER -> {
-        return this.entityManager.getStateMap();
-      }
-      case MANAGEMENT -> {
-        return this.managementContext.getStateMap();
-      }
-      case SERVICE_REGISTRY -> {
-        return this.serviceRegistry.getStateMap();
-      }
-      case CHANNEL_MANAGER -> {
-        if (managementContext != null) {
-          return new ClientHandshakePrettyPrintable(this.managementContext.getChannelManager().getActiveChannels()).getStateMap();
-        } else {
+    try {
+      switch (subsystem) {
+        case STAGE_MANAGER -> {
+          return this.seda.getStageManager().getStateMap();
+        }
+        case CLIENT_COMMS -> {
+          return this.communicationsManager.getStateMap();
+        }
+        case PERSISTOR -> {
+          return this.persistor.getStateMap();
+        }
+        case GROUP_COMMS -> {
+          return this.groupCommManager.getStateMap();
+        }
+        case COORDINATOR -> {
+          return this.l2Coordinator.getStateMap();
+        }
+        case ENTITY_MANAGER -> {
+          return this.entityManager.getStateMap();
+        }
+        case MANAGEMENT -> {
+          return this.managementContext.getStateMap();
+        }
+        case SERVICE_REGISTRY -> {
+          return this.serviceRegistry.getStateMap();
+        }
+        case CHANNEL_MANAGER -> {
+          if (managementContext != null) {
+            return new ClientHandshakePrettyPrintable(this.managementContext.getChannelManager().getActiveChannels()).getStateMap();
+          } else {
+            return Collections.emptyMap();
+          }
+        }
+        case REPLICATION_MANAGER -> {
+          return this.passives.getStateMap();
+        }
+        case ALL -> {
+          Map<String, Object> systems = new HashMap<>();
+          for (PlatformSystem sub : PlatformSystem.values()) {
+            systems.put(sub.name(), queryPlatformState(sub));
+          }
+          return systems;
+        }
+        default -> {
           return Collections.emptyMap();
         }
       }
-      case REPLICATION_MANAGER -> {
-        return this.passives.getStateMap();
-      }
-      case ALL -> {
-        Map<String, Object> systems = new HashMap<>();
-        for (PlatformSystem sub : PlatformSystem.values()) {
-          systems.put(sub.name(), queryPlatformState(sub));
-        }
-        return systems;
-      }
-      default -> {
-        return Collections.emptyMap();
-      }
+    } catch (Exception e) {
+      // this call can come at any time, if an exception occurs (early in bootstrap, shutdown, etc.  just return an empty map
+      logger.warn("exception occured while querying state", e);
+      return Map.of();
     }
   }
 
