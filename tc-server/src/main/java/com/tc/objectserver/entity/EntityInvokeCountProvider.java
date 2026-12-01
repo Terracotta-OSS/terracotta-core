@@ -39,7 +39,7 @@ public class EntityInvokeCountProvider implements ImplementationProvidedServiceP
 
   @Override
   public <T> T getService(long consumerID, ManagedEntity owningEntity, ServiceConfiguration<T> configuration) {
-    if (configuration.getServiceType() == EntityInvokeMetrics.class) {
+    if (configuration.getServiceType().isAssignableFrom(EntityInvokeMetrics.class)) {
       return configuration.getServiceType().cast(new EntityInvokeMetrics() {
         @Override
         public long getInvokeCount() {

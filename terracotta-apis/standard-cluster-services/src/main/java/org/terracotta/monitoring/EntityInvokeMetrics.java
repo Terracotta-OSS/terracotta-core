@@ -21,7 +21,7 @@ import java.util.OptionalLong;
 /**
  *
  */
-public interface EntityInvokeMetrics {
+public interface EntityInvokeMetrics extends ServerObservable {
   /**
    * total invoke count since server start.
    *

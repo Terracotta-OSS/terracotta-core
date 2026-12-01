@@ -17,17 +17,12 @@
 package org.terracotta.monitoring;
 
 import java.io.InputStream;
-import java.util.Map;
 
 
 /**
  * A Service for entities to interact with Platform
  */
 public interface PlatformService {
-  /**
-   * Queries various parts of the platform
-   */
-  Map<String, ?> queryPlatformState(PlatformSystem subsystem);
   /**
    * Dumps platform state into logs
    */

@@ -75,7 +75,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.terracotta.entity.ActiveServerEntity.ReconnectHandler;
-import org.terracotta.monitoring.PlatformSystem;
+import org.terracotta.monitoring.ServerObservable;
 import org.terracotta.server.Server;
 import org.terracotta.server.ServerEnv;
 import org.terracotta.server.ServerJMX;
@@ -642,7 +642,7 @@ public class PassthroughServerProcess implements MessageHandler, PassthroughDump
       }
 
       @Override
-      public Map<String, ?> queryClusterState(PlatformSystem part) {
+      public <T extends ServerObservable> T queryClusterState(Class<T> part) {
         throw new UnsupportedOperationException("Not supported yet.");
       }
 
@@ -653,11 +653,6 @@ public class PassthroughServerProcess implements MessageHandler, PassthroughDump
 
       @Override
       public ClassLoader getServiceClassLoader(ClassLoader cl, Class<?>... types) {
-        throw new UnsupportedOperationException("Not supported yet.");
-      }
-
-      @Override
-      public <T> List<Class<? extends T>> getImplementations(Class<T> type) {
         throw new UnsupportedOperationException("Not supported yet.");
       }
 
