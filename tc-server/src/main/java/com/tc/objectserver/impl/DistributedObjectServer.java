@@ -919,9 +919,6 @@ public class DistributedObjectServer {
                                                              int voteCount) {
     // start the server in diagnostic mode if the configuration is not complete
     if (configSetupManager.isPartialConfiguration()) {
-      if (knownPeers != 0) {
-        throw new RuntimeException("Diagnostic mode is not supported with multi-server stripe");
-      }
       return new DiagnosticModeConsistencyManager();
     }
 
