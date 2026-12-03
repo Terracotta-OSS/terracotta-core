@@ -29,7 +29,7 @@ class IStripeMonitoringWrapper implements IStripeMonitoring {
 
   private final Collection<IStripeMonitoring> underlying;
   private final Logger logger;
-  private final boolean isPassive;
+  private boolean isPassive;
 
   public IStripeMonitoringWrapper(boolean isPassive, Collection<IStripeMonitoring> underlying, Logger logger) {
     this.underlying = underlying;
@@ -40,6 +40,7 @@ class IStripeMonitoringWrapper implements IStripeMonitoring {
   @Override
   public void serverDidBecomeActive(PlatformServer self) {
     try {
+      isPassive = false;
       underlying.forEach(u->u.serverDidBecomeActive(self));
     } catch (Exception e) {
       logger.warn("caught exception while invoking serverDidBecomeActive", e);
