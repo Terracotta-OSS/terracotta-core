@@ -1,6 +1,6 @@
 /*
  * Copyright Terracotta, Inc.
- * Copyright IBM Corp. 2024, 2025
+ * Copyright IBM Corp. 2024, 2026
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,8 +16,10 @@
  */
 package org.terracotta.server;
 
-import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import org.terracotta.monitoring.PlatformSystem;
+import org.terracotta.monitoring.ServerObservable;
 
 /**
  *
@@ -123,8 +125,8 @@ public interface Server {
   int getServerPort();
   /**
    * hostname used to configure the server
-   * 
-   * @return 
+   *
+   * @return
    */
   String getServerHostName();
   /**
@@ -152,6 +154,14 @@ public interface Server {
    */
   String getClusterState();
   /**
+   * Query a part of the server's state
+   *
+   * @param <T> the observable type
+   * @param part which subsystem of the server to query
+   * @return
+   */
+  <T extends ServerObservable> T queryClusterState(Class<T> part);
+  /**
    * The current configuration in string form.
    *
    * @return
@@ -163,12 +173,6 @@ public interface Server {
    * @return
    */
   ClassLoader getServiceClassLoader(ClassLoader parent, Class<?>...serviceClasses);
-  /**
-   * The current service implementations for a given service class
-   *
-   * @return
-   */
-  <T> List<Class<? extends T>> getImplementations(Class<T> serviceClasses);
   /**
    * Return the JMX subsystem for the server
    *

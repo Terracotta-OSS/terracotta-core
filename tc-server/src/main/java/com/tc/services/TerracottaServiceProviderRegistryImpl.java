@@ -18,6 +18,7 @@
 package com.tc.services;
 
 import com.tc.classloader.BuiltinService;
+import com.tc.classloader.ServiceLocator;
 import com.tc.config.ServerConfigurationManager;
 
 import org.slf4j.Logger;
@@ -32,7 +33,10 @@ import java.io.Closeable;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 
 import java.util.LinkedHashSet;
@@ -40,13 +44,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.terracotta.server.ServerEnv;
 
 
 
 public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceProviderRegistry {
   private static final Logger logger = LoggerFactory.getLogger(TerracottaServiceProviderRegistryImpl.class);
 
+  private final ServiceLocator  loader;
   // We need to hold on to the configuration when we are initialized so we can give it to services registered later as
   //  built-ins.
   private final Set<ServiceProvider> serviceProviders = new LinkedHashSet<>();
@@ -55,25 +59,42 @@ public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceP
   // In order to prevent ordering errors during start-up, we will set a flag when we hand out sub-registries and make sure that we haven't done that when registering a service.
   private boolean hasCreatedSubRegistries;
 
+  public TerracottaServiceProviderRegistryImpl(ServiceLocator loader) {
+    this.loader = loader;
+  }
+
   @Override
   public void initialize(PlatformConfiguration platformConfiguration, ServerConfigurationManager configuration) {
     List<ServiceProviderConfiguration> serviceProviderConfigurationList = configuration.getServiceConfigurations();
     Assert.assertFalse(this.hasCreatedSubRegistries);
+    Map<ServiceProvider, ServiceProviderConfiguration> configs = new HashMap<>();
     if(serviceProviderConfigurationList != null) {
       for (ServiceProviderConfiguration config : serviceProviderConfigurationList) {
         Class<? extends ServiceProvider> serviceClazz = config.getServiceProviderType();
         try {
-          ServiceProvider provider = serviceClazz.newInstance();
-          if (provider.initialize(config, platformConfiguration)) {
-            registerNewServiceProvider(provider);
-          }
-        } catch (InstantiationException | IllegalAccessException ie) {
+          ServiceProvider provider = serviceClazz.getConstructor().newInstance();
+          registerNewServiceProvider(provider);
+          configs.put(provider, config);
+        } catch (InstantiationException | IllegalAccessException
+                | IllegalArgumentException | InvocationTargetException | NoSuchMethodException | SecurityException ie) {
           logger.error("caught exception while initializing service " + serviceClazz, ie);
           throw new RuntimeException(ie);
         }
       }
     }
-    loadClasspathBuiltins(platformConfiguration);
+    loadClasspathBuiltins();
+    initializeAllInstances(platformConfiguration, configs);
+  }
+
+  private void initializeAllInstances(PlatformConfiguration platformConfiguration, Map<ServiceProvider, ServiceProviderConfiguration> configuration) {
+    Iterator<ServiceProvider> inits = serviceProviders.iterator();
+    while (inits.hasNext()) {
+      ServiceProvider init = inits.next();
+      if (!init.initialize(configuration.get(init), platformConfiguration)) {
+        logger.error("service provider not properly initialized " + init);
+        inits.remove();
+      }
+    }
   }
 
   public void shutdown() {
@@ -93,8 +114,8 @@ public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceP
     }
   }
 
-  private void loadClasspathBuiltins(PlatformConfiguration platformConfiguration) {
-    List<Class<? extends ServiceProvider>> providers = ServerEnv.getServer().getImplementations(ServiceProvider.class);
+  private void loadClasspathBuiltins() {
+    List<Class<? extends ServiceProvider>> providers = loader.getImplementations(ServiceProvider.class);
     for (Class<? extends ServiceProvider> clazz : providers) {
       try {
         if (!clazz.isAnnotationPresent(BuiltinService.class)) {
@@ -102,11 +123,9 @@ public class TerracottaServiceProviderRegistryImpl implements TerracottaServiceP
         } else {
           // only add a builtin if one has not already been configured into the system via xml
           if (serviceProviders.stream().noneMatch(sp->sp.getClass().getName().equals(clazz.getName()))) {
-            ServiceProvider service = clazz.newInstance();
+            ServiceProvider service = clazz.getConstructor().newInstance();
             //  there is no config for builtins
-            if (service.initialize(null, platformConfiguration)) {
-              registerNewServiceProvider(service);
-            }
+            registerNewServiceProvider(service);
           }
         }
       } catch (Throwable i) {

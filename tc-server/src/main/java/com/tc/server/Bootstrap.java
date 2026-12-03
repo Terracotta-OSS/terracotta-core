@@ -45,7 +45,7 @@ import org.terracotta.server.ServerEnv;
  *
  */
 public class Bootstrap implements BootstrapService {
-  
+
   @Override
   public Future<Boolean> createServer(List<String> args, OutputStream out, ClassLoader loader) {
     ServiceLocator locator = ServiceLocator.createPlatformServiceLoader(loader);
@@ -66,7 +66,7 @@ public class Bootstrap implements BootstrapService {
     TCThreadGroup threadGroup = new TCThreadGroup(throwableHandler, Integer.toString(System.identityHashCode(this)), out != null);
 
     TCServerImpl impl = new TCServerImpl(setup, threadGroup);
-    Server server = wrap(setup, args, locator, impl);
+    Server server = wrap(setup, args, impl);
     boolean redirected = false;
     try {
       ServerEnv.setDefaultServer(server);
@@ -128,7 +128,7 @@ public class Bootstrap implements BootstrapService {
       console.warn("Unable to fetch the PID of this process.");
     }
   }
-  
+
   private static void writeSystemProperties() {
     try {
       Properties properties = System.getProperties();
@@ -183,10 +183,10 @@ public class Bootstrap implements BootstrapService {
     }
   }
 
-  private SPIServer wrap(ServerConfigurationManager config, List<String> args, ServiceLocator loader, TCServerImpl impl) {
-    return new PauseableServer(config, args, loader, impl);
+  private SPIServer wrap(ServerConfigurationManager config, List<String> args, TCServerImpl impl) {
+    return new PauseableServer(config, args, impl);
   }
-  
+
   private static ConfigurationProvider getConfigurationProvider(ServiceLocator loader) {
     Collection<Class<? extends ConfigurationProvider>> pl = loader.getImplementations(ConfigurationProvider.class);
     if (pl.isEmpty()) {
