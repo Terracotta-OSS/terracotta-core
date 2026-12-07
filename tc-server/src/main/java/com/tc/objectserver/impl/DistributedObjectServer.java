@@ -1086,7 +1086,9 @@ public class DistributedObjectServer {
     control.addTriggerToState(ServerMode.ACTIVE.getState(),s->{
       //  this is shimmed in to add permanent entities or load existing entities before replication and clients are active
       //  but after the active machinery is up and running
-      startActiveMode(pth, StateManager.convert(s) == ServerMode.PASSIVE);
+      ServerMode mode = StateManager.convert(s);
+      boolean wasFailover = (mode == ServerMode.PASSIVE || mode == ServerMode.REPLICA);
+      startActiveMode(pth, wasFailover);
       server.updateActivateTime();
     });
     // these need to be started after startActiveMode is called since replication is only active after permanement

@@ -116,7 +116,7 @@ public enum ServerMode {
       return false;
     }
   },
-    RELAY_CONNECTED(PASSIVE_RELAY_CONNECTED) {
+  RELAY_CONNECTED(PASSIVE_RELAY_CONNECTED) {
     @Override
     public boolean isStartup() {
       return false;
