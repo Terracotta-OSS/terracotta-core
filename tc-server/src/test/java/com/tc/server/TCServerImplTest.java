@@ -40,12 +40,14 @@ import com.tc.util.Assert;
 import org.terracotta.server.Server;
 import org.terracotta.server.ServerEnv;
 
+import java.util.EnumSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.mockito.ArgumentMatchers;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.terracotta.server.StopAction.RESTART;
@@ -186,5 +188,71 @@ public class TCServerImplTest {
     verify(handshake).isStarted();
     when(handshake.isStarted()).thenReturn(Boolean.TRUE);
     Assert.assertTrue(tcServer.isAcceptingClients());
+  }
+
+  @Test
+  public void testIsPassiveStandbyForPassiveAndReplica() throws Exception {
+    setState(ServerMode.PASSIVE);
+    Assert.assertTrue(tcServer.isPassiveStandby());
+    setState(ServerMode.REPLICA);
+    Assert.assertTrue(tcServer.isPassiveStandby());
+  }
+
+  @Test
+  public void testIsNotPassiveStandbyForOtherModes() throws Exception {
+    for (ServerMode mode : ServerMode.values()) {
+      if (mode != ServerMode.PASSIVE && mode != ServerMode.REPLICA) {
+        setState(mode);
+        Assert.assertFalse("unexpected standby in " + mode, tcServer.isPassiveStandby());
+      }
+    }
+  }
+
+  @Test
+  public void testIsPassiveStandbyBeforeServerStarts() throws Exception {
+    // no state manager exists until the server has started so this must not look at it, whatever the state is
+    TCServerImpl notStarted = new TCServerImpl(null, mock(ServerConfigurationManager.class), mock(TCThreadGroup.class), mock(JMXSubsystem.class), mock(ConnectionPolicy.class));
+    Assert.assertFalse(notStarted.isPassiveStandby());
+  }
+
+  @Test
+  public void testCanShutdownInEveryStateThatCanBeStopped() throws Exception {
+    Set<ServerMode> shutdownable = EnumSet.of(ServerMode.ACTIVE, ServerMode.DIAGNOSTIC, ServerMode.PASSIVE,
+            ServerMode.RELAY, ServerMode.RELAY_CONNECTED, ServerMode.REPLICA, ServerMode.REPLICA_START,
+            ServerMode.SYNCING, ServerMode.UNINITIALIZED);
+    for (ServerMode mode : ServerMode.values()) {
+      setState(mode);
+      Assert.assertEquals("unexpected canShutdown in " + mode, shutdownable.contains(mode), tcServer.canShutdown());
+    }
+  }
+
+  @Test
+  public void testCanShutdownReplica() throws Exception {
+    setState(ServerMode.REPLICA);
+    Assert.assertTrue(tcServer.canShutdown());
+    setState(ServerMode.REPLICA_START);
+    Assert.assertTrue(tcServer.canShutdown());
+  }
+
+  @Test
+  public void testCannotShutdownWhileStartingOrStopped() throws Exception {
+    setState(ServerMode.START);
+    Assert.assertFalse(tcServer.canShutdown());
+    setState(ServerMode.STOP);
+    Assert.assertFalse(tcServer.canShutdown());
+  }
+
+  @Test
+  public void testShutdownReplica() throws Exception {
+    setState(ServerMode.REPLICA);
+    tcServer.shutdown();
+    verify(dso.getContext().getL2Coordinator().getStateManager()).moveToStopStateIf(ArgumentMatchers.anySet());
+  }
+
+  @Test
+  public void testShutdownIsIgnoredWhenStarting() throws Exception {
+    setState(ServerMode.START);
+    tcServer.shutdown();
+    verify(dso.getContext().getL2Coordinator().getStateManager(), never()).moveToStopStateIf(ArgumentMatchers.anySet());
   }
 }

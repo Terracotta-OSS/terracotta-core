@@ -1,6 +1,6 @@
 /*
  *  Copyright Terracotta, Inc.
- *  Copyright IBM Corp. 2024, 2025
+ *  Copyright IBM Corp. 2024, 2026
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -510,6 +510,63 @@ public class ManagementTopologyEventCollectorTest {
         this.collector.entityWasDestroyed(entities[x], x);
       }
     }
+  }
+
+  private String reportedStateFor(com.tc.util.State state) {
+    IMonitoringProducer monitoringProducer = mock(IMonitoringProducer.class);
+    when(monitoringProducer.addNode(any(), any(), any())).thenReturn(true);
+    ManagementTopologyEventCollector stateCollector = new ManagementTopologyEventCollector(monitoringProducer);
+    reset(monitoringProducer);
+    when(monitoringProducer.addNode(any(), any(), any())).thenReturn(true);
+
+    stateCollector.serverDidEnterState(state, 0L);
+
+    ArgumentCaptor<ServerState> captor = ArgumentCaptor.forClass(ServerState.class);
+    verify(monitoringProducer).addNode(AdditionalMatchers.aryEq(PlatformMonitoringConstants.PLATFORM_PATH),
+            eq(PlatformMonitoringConstants.STATE_NODE_NAME), captor.capture());
+    return captor.getValue().getState();
+  }
+
+  @Test
+  public void testReplicaReportsPassiveState() throws Exception {
+    Assert.assertEquals(PlatformMonitoringConstants.SERVER_STATE_PASSIVE, reportedStateFor(StateManager.PASSIVE_REPLICA));
+  }
+
+  @Test
+  public void testReplicaReportsSameStateAsPassiveStandby() throws Exception {
+    Assert.assertEquals(reportedStateFor(StateManager.PASSIVE_STANDBY), reportedStateFor(StateManager.PASSIVE_REPLICA));
+  }
+
+  @Test
+  public void testReportedStatesForOtherModesAreUnchanged() throws Exception {
+    Assert.assertEquals(PlatformMonitoringConstants.SERVER_STATE_PASSIVE, reportedStateFor(StateManager.PASSIVE_STANDBY));
+    Assert.assertEquals(PlatformMonitoringConstants.SERVER_STATE_ACTIVE, reportedStateFor(StateManager.ACTIVE_COORDINATOR));
+    Assert.assertEquals(PlatformMonitoringConstants.SERVER_STATE_SYNCHRONIZING, reportedStateFor(StateManager.PASSIVE_SYNCING));
+    Assert.assertEquals(PlatformMonitoringConstants.SERVER_STATE_UNINITIALIZED, reportedStateFor(StateManager.PASSIVE_UNINITIALIZED));
+    // a replica that has not finished syncing is not yet standby
+    Assert.assertEquals(PlatformMonitoringConstants.SERVER_STATE_UNINITIALIZED, reportedStateFor(StateManager.PASSIVE_REPLICA_START));
+    Assert.assertEquals(PlatformMonitoringConstants.SERVER_STATE_UNINITIALIZED, reportedStateFor(StateManager.PASSIVE_RELAY));
+  }
+
+  @Test
+  public void testReplicaEntitiesArePassiveUntilFailover() throws Exception {
+    EntityID id = mock(EntityID.class);
+    long consumerID = 1;
+
+    // entities replicated to a replica are passive
+    this.collector.serverDidEnterState(StateManager.PASSIVE_REPLICA, System.currentTimeMillis());
+    this.collector.entityWasCreated(id, consumerID, false);
+    try {
+      this.collector.entityWasCreated(mock(EntityID.class), 2L, true);
+      Assert.fail("active entity created on a replica");
+    } catch (AssertionError e) {
+      // Expected.
+    }
+
+    // failover promotes the existing entity in place
+    this.collector.serverDidEnterState(StateManager.ACTIVE_COORDINATOR, System.currentTimeMillis());
+    this.collector.entityWasReloaded(id, consumerID, true);
+    this.collector.entityWasDestroyed(id, consumerID);
   }
 
   private EntityDescriptor mockDescriptor(EntityID id, ClientInstanceID clientInstanceID) {

@@ -1086,9 +1086,7 @@ public class DistributedObjectServer {
     control.addTriggerToState(ServerMode.ACTIVE.getState(),s->{
       //  this is shimmed in to add permanent entities or load existing entities before replication and clients are active
       //  but after the active machinery is up and running
-      ServerMode mode = StateManager.convert(s);
-      boolean wasFailover = (mode == ServerMode.PASSIVE || mode == ServerMode.REPLICA);
-      startActiveMode(pth, wasFailover);
+      startActiveMode(pth, isFailoverFrom(StateManager.convert(s)));
       server.updateActivateTime();
     });
     // these need to be started after startActiveMode is called since replication is only active after permanement
@@ -1221,6 +1219,17 @@ public class DistributedObjectServer {
 
   public ServerID getServerNodeID() {
     return this.thisServerNodeID;
+  }
+
+  /**
+   * A server that was a passive or a replica already holds live (passive) entities when it is promoted.
+   * Those entities are promoted in place so they must not be loaded from persistence again.
+   *
+   * @param previous the mode the server was in before becoming active
+   * @return true if entities are already loaded and must not be reloaded
+   */
+  static boolean isFailoverFrom(ServerMode previous) {
+    return previous == ServerMode.PASSIVE || previous == ServerMode.REPLICA;
   }
 
   private void startActiveMode(ProcessTransactionHandler pth, boolean wasStandby) {
