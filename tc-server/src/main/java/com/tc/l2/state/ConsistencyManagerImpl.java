@@ -145,7 +145,7 @@ public class ConsistencyManagerImpl implements ConsistencyManager, GroupEventsLi
 
     // activate voting to lock the voting members and return the number of server votes
     int serverVotes = activateVoting(mode, newMode, topology);
-    int peerServers = topology.getServers().size() - 1;
+    int peerServers = topology.getPeers().size();
 
     int threshold = voteThreshold(mode, peerServers);
     if (serverVotes >= threshold || serverVotes == peerServers) {

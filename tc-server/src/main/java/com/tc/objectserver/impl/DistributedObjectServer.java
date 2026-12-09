@@ -320,14 +320,27 @@ public class DistributedObjectServer {
     this.topologyManager = new TopologyManager(this.configSetupManager.getGroupConfiguration().getCurrentNode(), ()-> {
         return this.configSetupManager.getGroupConfiguration().getConfiguredNodes();
       }, ()-> {
-        FailoverBehavior consistent = this.configSetupManager.getFailoverPriority();
-        if (this.configSetupManager.isPartialConfiguration() || consistent == null || consistent.isAvailability()) {
-          return -1;
-        } else {
-          return consistent.getExternalVoters();
-        }
+        return resolveExternalVoters(this.configSetupManager.getFailoverPriority(),
+            this.configSetupManager.isPartialConfiguration(),
+            this.configSetupManager.isRelayDestination(),
+            this.l2Coordinator != null ? this.l2Coordinator.getStateManager().getCurrentMode() : ServerMode.START
+        );
       });
     DefaultSocketEndpointFactory.setSocketEndpointFactory(new ClearTextSocketEndpointFactory());
+  }
+
+  /**
+   * Resolve the number of external voters, a negative number means availability mode (voters are ignored).
+   * Promoting a replica is a manual failover so voters are ignored for a replica.  The replica configuration is
+   * dropped before the promotion election is run so the current mode is checked as well, it is still a replica
+   * at the point the transition to active is requested.
+   */
+  static int resolveExternalVoters(FailoverBehavior failover, boolean partial, boolean relayDestination, ServerMode mode) {
+    if (partial || relayDestination || failover == null || failover.isAvailability() || mode == ServerMode.REPLICA || mode == ServerMode.REPLICA_START) {
+      return -1;
+    } else {
+      return failover.getExternalVoters();
+    }
   }
 
   protected final ServerBuilder createServerBuilder(Node thisNode, Logger tcLogger,
