@@ -769,7 +769,7 @@ public class DistributedObjectServer {
         replicationEvents = createAndRouteRelayTransactionHandler(replicationResponseStage);
       } else {
       //  if destination, route the relay messages coming in
-        collector = routeRelayMessages(state, configSetupManager);
+        collector = routeRelayMessages(state, configSetupManager, serverPersistentState.getInitialMode());
       }
     }
     // if no replcation events have been routed yet (not relay source) route them now
@@ -1432,8 +1432,8 @@ public class DistributedObjectServer {
     return handler.getEventHandler();
   }
 
-  private PassiveMessageResultCollector routeRelayMessages(StateManager stateMgr, ServerConfigurationManager config) {
-    DuplicationTransactionHandler handler = new DuplicationTransactionHandler(stateMgr, n->config.isRelayDestination(), groupCommManager);
+  private PassiveMessageResultCollector routeRelayMessages(StateManager stateMgr, ServerConfigurationManager config, ServerMode initialState) {
+    DuplicationTransactionHandler handler = new DuplicationTransactionHandler(stateMgr, n->config.isRelayDestination(), groupCommManager, initialState);
     Stage<RelayMessage> relays = this.seda.getStageManager().createStage(ServerConfigurationContext.PASSIVE_REPLICA_STAGE, RelayMessage.class, handler.getEventHandler(), 1);
     this.groupCommManager.routeMessages(RelayMessage.class, relays.getSink());
     return new PassiveMessageResultCollector() {

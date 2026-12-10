@@ -30,6 +30,7 @@ import com.tc.l2.msg.ReplicationMessage;
 import com.tc.l2.msg.ReplicationResultCode;
 import com.tc.l2.msg.SyncReplicationActivity;
 import com.tc.l2.msg.SyncReplicationActivity.ActivityID;
+import com.tc.l2.state.ServerMode;
 import com.tc.l2.state.StateManager;
 import com.tc.logging.TCLogging;
 import com.tc.net.NodeID;
@@ -61,7 +62,7 @@ public class DuplicationTransactionHandler {
   private volatile long currentSequence = 0L;
   private final Map<ActivityID, CompletableFuture<ReplicationResultCode>> waitFors = new ConcurrentHashMap<>();
 
-  public DuplicationTransactionHandler(StateManager stateMgr, Predicate<NodeID> duplicator, GroupManager<AbstractGroupMessage> groupManager) {
+  public DuplicationTransactionHandler(StateManager stateMgr, Predicate<NodeID> duplicator, GroupManager<AbstractGroupMessage> groupManager, ServerMode initialState) {
     this.groupManager = groupManager;
     this.listener = new GroupEventsListener() {
       @Override
@@ -70,9 +71,17 @@ public class DuplicationTransactionHandler {
           if (duplicator.test(nodeID)) {
             switch (stateMgr.getCurrentMode()) {
               case REPLICA_START:
-                TCLogging.getConsoleLogger().info("requesting duplication sync");
-                stateMgr.moveToPassiveSyncing(nodeID);
-                groupManager.sendTo(nodeID, RelayMessage.createStartSync());
+                /**
+                 * only request sync over zero persistent state.  If there is state associated
+                 * with the initial state, zap yourself, clear the dirty db and then request sync
+                 */
+                if (initialState != ServerMode.START) {
+                  throw new ZapDirtyDbServerNodeException("initial state is not valid for duplication " + stateMgr.getCurrentMode());
+                } else {
+                  TCLogging.getConsoleLogger().info("requesting duplication sync");
+                  stateMgr.moveToPassiveSyncing(nodeID);
+                  groupManager.sendTo(nodeID, RelayMessage.createStartSync());
+                }
                 break;
               case REPLICA:
                 TCLogging.getConsoleLogger().info("requesting duplication resume from: {}", currentSequence);
