@@ -47,6 +47,7 @@ import com.tc.async.api.StageManager;
 import com.tc.async.impl.OrderedSink;
 import com.tc.async.impl.StageController;
 import com.tc.bytes.TCByteBufferFactory;
+import com.tc.config.GroupConfiguration;
 import com.tc.entity.DiagnosticMessageImpl;
 import com.tc.entity.DiagnosticResponseImpl;
 import com.tc.entity.LinearVoltronEntityMultiResponse;
@@ -316,15 +317,30 @@ public class DistributedObjectServer {
     this.server = server;
     this.serverBuilder = createServerBuilder(configSetupManager.getGroupConfiguration().getCurrentNode(), logger, server);
     this.serviceRegistry = new TerracottaServiceProviderRegistryImpl();
-    this.topologyManager = new TopologyManager(()->this.configSetupManager.getGroupConfiguration().getHostPorts(), ()-> {
-      FailoverBehavior consistent = this.configSetupManager.getFailoverPriority();
-      if (this.configSetupManager.isPartialConfiguration() || consistent == null || consistent.isAvailability()) {
-        return -1;
-      } else {
-        return consistent.getExternalVoters();
-      }
-    });
+    this.topologyManager = new TopologyManager(this.configSetupManager.getGroupConfiguration().getCurrentNode(), ()-> {
+        return this.configSetupManager.getGroupConfiguration().getConfiguredNodes();
+      }, ()-> {
+        return resolveExternalVoters(this.configSetupManager.getFailoverPriority(),
+            this.configSetupManager.isPartialConfiguration(),
+            this.configSetupManager.isRelayDestination(),
+            this.l2Coordinator != null ? this.l2Coordinator.getStateManager().getCurrentMode() : ServerMode.START
+        );
+      });
     DefaultSocketEndpointFactory.setSocketEndpointFactory(new ClearTextSocketEndpointFactory());
+  }
+
+  /**
+   * Resolve the number of external voters, a negative number means availability mode (voters are ignored).
+   * Promoting a replica is a manual failover so voters are ignored for a replica.  The replica configuration is
+   * dropped before the promotion election is run so the current mode is checked as well, it is still a replica
+   * at the point the transition to active is requested.
+   */
+  static int resolveExternalVoters(FailoverBehavior failover, boolean partial, boolean relayDestination, ServerMode mode) {
+    if (partial || relayDestination || failover == null || failover.isAvailability() || mode == ServerMode.REPLICA || mode == ServerMode.REPLICA_START) {
+      return -1;
+    } else {
+      return failover.getExternalVoters();
+    }
   }
 
   protected final ServerBuilder createServerBuilder(Node thisNode, Logger tcLogger,
@@ -753,7 +769,7 @@ public class DistributedObjectServer {
         replicationEvents = createAndRouteRelayTransactionHandler(replicationResponseStage);
       } else {
       //  if destination, route the relay messages coming in
-        collector = routeRelayMessages(state, configSetupManager);
+        collector = routeRelayMessages(state, configSetupManager, serverPersistentState.getInitialMode());
       }
     }
     // if no replcation events have been routed yet (not relay source) route them now
@@ -916,9 +932,6 @@ public class DistributedObjectServer {
                                                              int voteCount) {
     // start the server in diagnostic mode if the configuration is not complete
     if (configSetupManager.isPartialConfiguration()) {
-      if (knownPeers != 0) {
-        throw new RuntimeException("Diagnostic mode is not supported with multi-server stripe");
-      }
       return new DiagnosticModeConsistencyManager();
     }
 
@@ -1043,8 +1056,9 @@ public class DistributedObjectServer {
     StageController control = new StageController(this::getContext);
 //  PASSIVE-REPLICA-START
     control.addStageToState(ServerMode.REPLICA_START.getState(), ServerConfigurationContext.PASSIVE_REPLICA_STAGE);
-    control.addStageToState(ServerMode.REPLICA_START.getState(), ServerConfigurationContext.PASSIVE_OUTGOING_RESPONSE_STAGE);
     control.addStageToState(ServerMode.REPLICA_START.getState(), ServerConfigurationContext.PASSIVE_REPLICATION_STAGE);
+    control.addStageToState(ServerMode.REPLICA_START.getState(), ServerConfigurationContext.PASSIVE_OUTGOING_RESPONSE_STAGE);
+    control.addStageToState(ServerMode.REPLICA_START.getState(), ServerConfigurationContext.REQUEST_PROCESSOR_STAGE);
 //  PASSIVE-RELAY
     control.addStageToState(ServerMode.RELAY.getState(), ServerConfigurationContext.PASSIVE_OUTGOING_RESPONSE_STAGE);
     control.addStageToState(ServerMode.RELAY.getState(), ServerConfigurationContext.PASSIVE_RELAY_STAGE);
@@ -1085,7 +1099,7 @@ public class DistributedObjectServer {
     control.addTriggerToState(ServerMode.ACTIVE.getState(),s->{
       //  this is shimmed in to add permanent entities or load existing entities before replication and clients are active
       //  but after the active machinery is up and running
-      startActiveMode(pth, StateManager.convert(s) == ServerMode.PASSIVE);
+      startActiveMode(pth, isFailoverFrom(StateManager.convert(s)));
       server.updateActivateTime();
     });
     // these need to be started after startActiveMode is called since replication is only active after permanement
@@ -1218,6 +1232,17 @@ public class DistributedObjectServer {
 
   public ServerID getServerNodeID() {
     return this.thisServerNodeID;
+  }
+
+  /**
+   * A server that was a passive or a replica already holds live (passive) entities when it is promoted.
+   * Those entities are promoted in place so they must not be loaded from persistence again.
+   *
+   * @param previous the mode the server was in before becoming active
+   * @return true if entities are already loaded and must not be reloaded
+   */
+  static boolean isFailoverFrom(ServerMode previous) {
+    return previous == ServerMode.PASSIVE || previous == ServerMode.REPLICA;
   }
 
   private void startActiveMode(ProcessTransactionHandler pth, boolean wasStandby) {
@@ -1407,8 +1432,8 @@ public class DistributedObjectServer {
     return handler.getEventHandler();
   }
 
-  private PassiveMessageResultCollector routeRelayMessages(StateManager stateMgr, ServerConfigurationManager config) {
-    DuplicationTransactionHandler handler = new DuplicationTransactionHandler(stateMgr, n->config.isRelayDestination(), groupCommManager);
+  private PassiveMessageResultCollector routeRelayMessages(StateManager stateMgr, ServerConfigurationManager config, ServerMode initialState) {
+    DuplicationTransactionHandler handler = new DuplicationTransactionHandler(stateMgr, n->config.isRelayDestination(), groupCommManager, initialState);
     Stage<RelayMessage> relays = this.seda.getStageManager().createStage(ServerConfigurationContext.PASSIVE_REPLICA_STAGE, RelayMessage.class, handler.getEventHandler(), 1);
     this.groupCommManager.routeMessages(RelayMessage.class, relays.getSink());
     return new PassiveMessageResultCollector() {

@@ -23,13 +23,17 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.Assert.assertEquals;
 import org.junit.ClassRule;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.terracotta.connection.Connection;
 import org.terracotta.connection.Diagnostics;
 import org.terracotta.connection.DiagnosticsFactory;
+import org.terracotta.connection.entity.EntityRef;
+import org.terracotta.entity.map.ConcurrentClusteredMap;
+import org.terracotta.entity.map.MapConfig;
 import org.terracotta.testing.config.DefaultStartupCommandBuilder;
 import org.terracotta.testing.config.ServerInfo;
 import org.terracotta.testing.rules.BasicExternalClusterBuilder;
@@ -106,6 +110,82 @@ public class RelayFunctionIT {
     CLUSTER2.getClusterControl().waitForRunningPassivesInStandby();
  }
 
+
+  /**
+   * End to end check that a replica holding replicated entities promotes them in place when it fails over to
+   * active.  The pre-fix reload path is only reachable with persisted state, which galvan servers do not have,
+   * so the decision itself is covered by DistributedObjectServerFailoverTest.
+   */
+  @Test
+  public void testFailoverReplicaKeepsReplicatedEntities() throws Exception {
+// start both clusters to solidfy config and set the source and dest
+    CLUSTER2.getClusterControl().waitForRunningPassivesInStandby();
+    CLUSTER1.getClusterControl().waitForRunningPassivesInStandby();
+//  shutdown both clusters and restart with relays
+    CLUSTER2.getClusterControl().terminateAllServers();
+    CLUSTER1.getClusterControl().terminateAllServers();
+//  start both clusters
+    CLUSTER2.getClusterControl().startAllServers();
+    CLUSTER1.getClusterControl().startAllServers();
+// shutdown the active of cluster 2, the remaining server becomes the replica
+    CLUSTER2.getClusterControl().waitForActive();
+    CLUSTER2.getClusterControl().terminateActive();
+
+    ServerInfo replica = CLUSTER2.getClusterInfo().getServersInfo().get(1);
+    waitForState(replica, "PASSIVE-REPLICA");
+
+//  create an entity on the source cluster, it is replicated to the replica
+    try (Connection source = CLUSTER1.newConnection()) {
+      EntityRef<ConcurrentClusteredMap, MapConfig, Void> ref = source.getEntityRef(ConcurrentClusteredMap.class, 1L, "replicated");
+      ref.create(new MapConfig(8, "replicated"));
+    }
+    TimeUnit.SECONDS.sleep(5);
+
+// terminate all servers of the source cluster and promote the replica
+    CLUSTER1.getClusterControl().terminateAllServers();
+    try (Diagnostics d = DiagnosticsFactory.connect(replica.getAddress(), null)) {
+      String state = d.getState();
+      while (!state.equals("ACTIVE-COORDINATOR")) {
+        LOGGER.info("leaving group in {} state {}", state, d.invoke("TerracottaServer", "replicaFailoverToActive"));
+        TimeUnit.SECONDS.sleep(2);
+        state = d.getState();
+      }
+    }
+    CLUSTER2.getClusterControl().waitForActive();
+
+//  the promoted entity must be usable and must not have been duplicated
+    try (Connection promoted = CLUSTER2.newConnection()) {
+      EntityRef<ConcurrentClusteredMap, MapConfig, Void> ref = promoted.getEntityRef(ConcurrentClusteredMap.class, 1L, "replicated");
+      ConcurrentClusteredMap<String, String> map = ref.fetchEntity(null);
+      map.setTypes(String.class, String.class);
+      map.put("key", "value");
+      assertEquals("value", map.get("key"));
+      map.close();
+      ref.destroy();
+    }
+//  the active is still the same server and is still active
+    try (Diagnostics d = DiagnosticsFactory.connect(replica.getAddress(), null)) {
+      assertEquals("ACTIVE-COORDINATOR", d.getState());
+    }
+  }
+
+  private static void waitForState(ServerInfo server, String expected) throws Exception {
+    String state = "UNREACHABLE";
+    for (int turns = 0; turns < 60; turns++) {
+      try (Diagnostics d = DiagnosticsFactory.connect(server.getAddress(), null)) {
+        state = d.getState();
+      } catch (Exception e) {
+        // the server may be restarting
+        state = "UNREACHABLE";
+      }
+      if (state.equals(expected)) {
+        return;
+      }
+      LOGGER.info("waiting for {} currently {}", expected, state);
+      TimeUnit.SECONDS.sleep(2);
+    }
+    throw new RuntimeException("timeout waiting for " + expected + " currently " + state);
+  }
 
   @Test
   public void testRestartRelay() throws Exception {
@@ -214,6 +294,57 @@ public class RelayFunctionIT {
         }
       } catch (Exception e) {
         e.printStackTrace();
+      }
+    }
+  }
+
+  @Test
+  public void testFailoverReplicaStart() throws Exception {
+// start both clusters to solidfy config and set the source and dest
+    CLUSTER2.getClusterControl().waitForRunningPassivesInStandby();
+    CLUSTER1.getClusterControl().waitForRunningPassivesInStandby();
+//  shutdown both clusters and restart with relays
+    CLUSTER2.getClusterControl().terminateAllServers();
+    CLUSTER1.getClusterControl().terminateAllServers();
+
+    RELAY_DST.set("localhost:6655");
+    RELAY_SRC.set("localhost:6656:6699");
+
+    CLUSTER2.getClusterControl().startAllServers();
+
+    List<ServerInfo> servers = CLUSTER2.getClusterInfo().getServersInfo();
+    ServerInfo replica = null;
+    while (replica == null) {
+      for (ServerInfo info : servers) {
+        try (Diagnostics d = DiagnosticsFactory.connect(info.getAddress(), null)) {
+          String state = d.getState();
+          if (!state.equals("PASSIVE-REPLICA-START")) {
+            d.forceTerminateServer();
+          }
+        } catch (Exception e) {
+          e.printStackTrace();
+          if (replica != null) {
+            break;
+          }
+        }
+      }
+      for (ServerInfo info : servers) {
+        try (Diagnostics d = DiagnosticsFactory.connect(info.getAddress(), null)) {
+          String state = d.getState();
+          replica = info;
+          if (state.equals("PASSIVE-REPLICA-START")) {
+             d.invoke("TerracottaServer", "replicaFailoverToActive");
+             while (!state.equals("ACTIVE-COORDINATOR")) {
+               Thread.sleep(5_000);
+               state = d.getState();
+            }
+          }
+        } catch (Exception e) {
+          e.printStackTrace();
+          if (replica != null) {
+            break;
+          }
+        }
       }
     }
   }

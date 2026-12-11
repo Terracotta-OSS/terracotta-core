@@ -238,10 +238,10 @@ public class TCServerImpl extends SEDA implements TCServer {
   @Override
   public boolean canShutdown() {
     ServerMode serverState = getStateManager().getCurrentMode();
-    return serverState == ServerMode.PASSIVE ||
-       serverState == ServerMode.ACTIVE ||
-       serverState == ServerMode.UNINITIALIZED ||
-       serverState == ServerMode.SYNCING;
+    return switch (serverState) {
+      case ACTIVE, DIAGNOSTIC, PASSIVE, RELAY, RELAY_CONNECTED, REPLICA, REPLICA_START, SYNCING, UNINITIALIZED -> true;
+      default -> false;
+    };
   }
 
   @Override
@@ -334,7 +334,7 @@ public class TCServerImpl extends SEDA implements TCServer {
 
   @Override
   public boolean isPassiveStandby() {
-    return this.dsoStarted && getStateManager().getCurrentMode() == ServerMode.PASSIVE;
+    return this.dsoStarted && (getStateManager().getCurrentMode() == ServerMode.PASSIVE || getStateManager().getCurrentMode() == ServerMode.REPLICA);
   }
 
   @Override
@@ -359,7 +359,7 @@ public class TCServerImpl extends SEDA implements TCServer {
 
   @Override
   public String toString() {
-    StringBuffer buf = new StringBuffer();
+    StringBuilder buf = new StringBuilder();
     buf.append("Server: ").append(super.toString()).append("\n");
     if (isActive()) {
       buf.append("Active since ").append(new Date(getStartTime())).append("\n");
