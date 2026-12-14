@@ -248,7 +248,9 @@ public class TCServerImpl extends SEDA implements TCServer {
   @Override
   public synchronized void shutdown() {
     if (canShutdown()) {
-      dso.shutdown();
+      if (dso != null) {
+        dso.shutdown();
+      }
       stop();
     } else {
       logger.warn("Server in incorrect state (" + getStateManager().getCurrentMode().getName() + ") to be shutdown.");

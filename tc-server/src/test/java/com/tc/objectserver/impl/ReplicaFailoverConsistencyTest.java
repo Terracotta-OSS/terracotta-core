@@ -22,6 +22,7 @@ import com.tc.l2.state.ConsistencyManagerImpl;
 import com.tc.l2.state.ServerMode;
 import com.tc.net.ServerID;
 import com.tc.net.groups.Node;
+import com.tc.objectserver.core.impl.ManagementTopologyEventCollector;
 import java.util.HashSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -101,9 +102,10 @@ public class ReplicaFailoverConsistencyTest {
    * from the mode of the server and whether the replica configuration is still in effect.
    */
   private ConsistencyManagerImpl consistencyManager(AtomicReference<ServerMode> mode, AtomicBoolean replicaConfigured, Node... stripe) {
+    ManagementTopologyEventCollector collector = mock(ManagementTopologyEventCollector.class);
     TopologyManager topology = new TopologyManager(replica, () -> new HashSet<>(asList(stripe)),
         () -> DistributedObjectServer.resolveExternalVoters(CONSISTENCY, false, replicaConfigured.get(), mode.get()));
-    return new ConsistencyManagerImpl(mode::get, topology);
+    return new ConsistencyManagerImpl(collector, mode::get, topology);
   }
 
   @Test

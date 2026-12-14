@@ -73,6 +73,7 @@ public class ConsistencyManagerImplTest {
    */
   @Test
   public void testVoteThreshold() throws Exception {
+    ManagementTopologyEventCollector collector = mock(ManagementTopologyEventCollector.class);
     String voter = UUID.randomUUID().toString();
     MBeanServer mServer = MBeanServerFactory.newMBeanServer();
     JMXSubsystem caller = new JMXSubsystem(mServer);
@@ -84,7 +85,7 @@ public class ConsistencyManagerImplTest {
     Node n1 = new Node("localhost", 9410);
     Node n2 = new Node("localhost", 9510);
     TopologyManager topologyManager = new TopologyManager(n1, ()->new HashSet<>(asList(n1, n2)), ()->1);
-    ConsistencyManagerImpl impl = new ConsistencyManagerImpl(()->ServerMode.ACTIVE, topologyManager);
+    ConsistencyManagerImpl impl = new ConsistencyManagerImpl(collector, ()->ServerMode.ACTIVE, topologyManager);
     caller.call(ServerVoterManager.MBEAN_NAME, "registerVoter", voter);
     long term = Long.parseLong(caller.call(ServerVoterManager.MBEAN_NAME, "heartbeat", voter));
     Assert.assertTrue(term == 0);
@@ -125,10 +126,11 @@ public class ConsistencyManagerImplTest {
 
   @Test
   public void testAddClientIsNotPersistent() throws Exception {
+    ManagementTopologyEventCollector collector = mock(ManagementTopologyEventCollector.class);
     Node n1 = new Node("localhost", 9410);
     Node n2 = new Node("localhost", 9510);
     TopologyManager topologyManager = new TopologyManager(n1, ()->new HashSet<>(asList(n1, n2)), ()->1);
-    ConsistencyManagerImpl impl = new ConsistencyManagerImpl(()->ServerMode.ACTIVE, topologyManager);
+    ConsistencyManagerImpl impl = new ConsistencyManagerImpl(collector, ()->ServerMode.ACTIVE, topologyManager);
     long cterm = impl.getCurrentTerm();
     boolean granted = impl.requestTransition(ServerMode.ACTIVE, mock(NodeID.class), ConsistencyManager.Transition.ADD_CLIENT);
     Assert.assertTrue(granted);
@@ -139,10 +141,11 @@ public class ConsistencyManagerImplTest {
 
   @Test
   public void testAddClientDoesntVote() throws Exception {
+    ManagementTopologyEventCollector collector = mock(ManagementTopologyEventCollector.class);
     Node n1 = new Node("localhost", 9410);
     Node n2 = new Node("localhost", 9510);
     TopologyManager topologyManager = new TopologyManager(n1, ()->new HashSet<>(asList(n1, n2)), ()->1);
-    ConsistencyManagerImpl impl = new ConsistencyManagerImpl(()->ServerMode.ACTIVE, topologyManager);
+    ConsistencyManagerImpl impl = new ConsistencyManagerImpl(collector, ()->ServerMode.ACTIVE, topologyManager);
     long cterm = impl.getCurrentTerm();
     boolean granted = impl.requestTransition(ServerMode.ACTIVE, mock(NodeID.class), ConsistencyManager.Transition.ADD_CLIENT);
     Assert.assertTrue(granted);

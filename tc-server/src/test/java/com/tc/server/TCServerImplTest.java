@@ -42,10 +42,8 @@ import org.terracotta.server.ServerEnv;
 
 import java.util.EnumSet;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import org.mockito.ArgumentMatchers;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,7 +82,6 @@ public class TCServerImplTest {
       return ((Set)i.getArguments()[0]).contains(currentState);
     });
     when(l2.getStateManager()).thenReturn(state);
-
     ServerEnv.setServer(mock(Server.class));
   }
 
