@@ -240,6 +240,7 @@ import com.tc.object.tx.TransactionID;
 import com.tc.objectserver.api.ServerEntityRequest;
 import com.tc.objectserver.core.impl.MonitoringProducerMultiplexor;
 import com.tc.objectserver.entity.EntityInvokeCountParser;
+import com.tc.objectserver.entity.EntityInvokeCountWithRefresh;
 import com.tc.objectserver.handler.DuplicationTransactionHandler;
 import com.tc.objectserver.handler.PassiveAckSender;
 import static com.tc.objectserver.handler.PassiveAckSender.decodeReplicationType;
@@ -428,7 +429,7 @@ public class DistributedObjectServer {
 
   public <T extends ServerObservable> T queryPlatformState(Class<T> subsystem) {
     if (subsystem.isAssignableFrom(EntityInvokeMetrics.class)) {
-      return subsystem.cast(new EntityInvokeCountParser(queryPlatformState(PlatformSystem.ENTITY_MANAGER)));
+      return subsystem.cast(new EntityInvokeCountWithRefresh(()->new EntityInvokeCountParser(queryPlatformState(PlatformSystem.ENTITY_MANAGER))));
     }
     return null;
   }
