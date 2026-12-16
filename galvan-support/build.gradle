@@ -39,6 +39,7 @@ dependencies {
     compileOnly project(':server-api')
 
     testCompileOnly project(':tc-client')
+    testCompileOnly project(':server-api')
     testImplementation "ch.qos.logback:logback-classic:$logbackVersion"
     testImplementation project(':examples:clustered-map:client')
     implementation project(':client-runtime')
@@ -49,8 +50,19 @@ dependencies {
     pluginImpl project(":examples:clustered-map:server")
 }
 
+// server side test plugin that publishes EntityInvokeMetrics over the diagnostic port
+def invokeMetricsPlugin = tasks.register('invokeMetricsPlugin', Jar) {
+    dependsOn(tasks.named('testClasses'))
+    archiveBaseName = 'invoke-metrics-plugin'
+    from(sourceSets.test.output.classesDirs) {
+        include 'org/terracotta/testing/plugin/**'
+    }
+    from('src/invokeMetricsPlugin/resources')
+}
+
 def copyPlugins = tasks.register('copyPlugins', Sync) {
     from (configurations.pluginImpl)
+    from (invokeMetricsPlugin)
     into layout.buildDirectory.dir("plugin/lib")
 }
 
