@@ -16,9 +16,8 @@
  */
 package org.terracotta.server;
 
-import java.util.Map;
+import java.util.List;
 import java.util.Properties;
-import org.terracotta.monitoring.PlatformSystem;
 import org.terracotta.monitoring.ServerObservable;
 
 /**
@@ -173,6 +172,12 @@ public interface Server {
    * @return
    */
   ClassLoader getServiceClassLoader(ClassLoader parent, Class<?>...serviceClasses);
+  /**
+   * The current service implementations for a given service class
+   *
+   * @return
+   */
+  <T> List<Class<? extends T>> getImplementations(Class<T> serviceClasses);
   /**
    * Return the JMX subsystem for the server
    *

@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -144,10 +145,12 @@ public class IStripeMonitoringLegacyBehaviorTest {
 
   @Test
   public void testWrapperDeliversToLegacyImplementationOnceActive() {
-    IStripeMonitoringWrapper wrapper = wrapper(true);
+    AtomicBoolean passive = new AtomicBoolean(true);
+    IStripeMonitoringWrapper wrapper = new IStripeMonitoringWrapper(passive::get, Collections.singletonList(platformMonitoring), mock(Logger.class));
     wrapper.addNode(local, new String[0], "before", "v");
 
     wrapper.serverDidBecomeActive(local);
+    passive.set(false);
     wrapper.addNode(local, new String[0], "after", "v");
 
     assertEquals(List.of("platform:active", "platform:add:local:[]:after=v"), events);
@@ -251,7 +254,7 @@ public class IStripeMonitoringLegacyBehaviorTest {
   // ----- helpers -----
 
   private IStripeMonitoringWrapper wrapper(boolean passive) {
-    return new IStripeMonitoringWrapper(passive, Collections.singletonList(platformMonitoring), mock(Logger.class));
+    return new IStripeMonitoringWrapper(() -> passive, Collections.singletonList(platformMonitoring), mock(Logger.class));
   }
 
   private IMonitoringProducer service(long consumerID) {

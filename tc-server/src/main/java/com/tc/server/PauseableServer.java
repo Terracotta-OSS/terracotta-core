@@ -207,6 +207,11 @@ public class PauseableServer implements Pauseable, SPIServer {
     }
 
     @Override
+    public <T> List<Class<? extends T>> getImplementations(Class<T> serviceClasses) {
+        return config.getServiceLocator().getImplementations(serviceClasses);
+    }
+
+    @Override
     public Properties getCurrentChannelProperties() {
     return GuardianContext.getCurrentChannelProperties();
     }

@@ -18,6 +18,7 @@ package com.tc.services;
 
 import java.io.Serializable;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -66,7 +67,7 @@ public class IStripeMonitoringWrapperTest {
     PlatformServer self = mock(PlatformServer.class);
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(true, Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(() -> true, Collections.singletonList(under), logger);
     // instance is passive
     instance.addNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under, never()).addNode(any(), any(), any(), any());
@@ -83,7 +84,7 @@ public class IStripeMonitoringWrapperTest {
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     when(under.requiresLocalDeliveryOnPassive()).thenReturn(Boolean.TRUE);
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(true, Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(() -> true, Collections.singletonList(under), logger);
     // instance is passive
     instance.addNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under).addNode(any(), any(), any(), any());
@@ -100,7 +101,7 @@ public class IStripeMonitoringWrapperTest {
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     Mockito.doCallRealMethod().when(under).replayNode(any(), any(), any(), any());
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(false, Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(() -> false, Collections.singletonList(under), logger);
     // instance is passive
     instance.replayNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under).addNode(any(), any(), any(), any());
@@ -115,9 +116,39 @@ public class IStripeMonitoringWrapperTest {
     IStripeMonitoring under = mock(IStripeMonitoring.class);
     Mockito.doNothing().when(under).replayNode(any(), any(), any(), any());
     Logger logger = mock(Logger.class);
-    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(false, Collections.singletonList(under), logger);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(() -> false, Collections.singletonList(under), logger);
     // instance is passive
     instance.replayNode(self, new String[] {"test"}, "name", mock(Serializable.class));
     verify(under, never()).addNode(any(), any(), any(), any());
+  }
+
+  /**
+   * The passive state is evaluated on every call so that a wrapper created while passive starts
+   * delivering once the server is promoted to active.
+   */
+  @Test
+  public void testPassiveStateIsEvaluatedOnEachCall() {
+    PlatformServer self = mock(PlatformServer.class);
+    IStripeMonitoring under = mock(IStripeMonitoring.class);
+    Logger logger = mock(Logger.class);
+    AtomicBoolean passive = new AtomicBoolean(true);
+    IStripeMonitoringWrapper instance = new IStripeMonitoringWrapper(passive::get, Collections.singletonList(under), logger);
+
+    instance.addNode(self, new String[] {"test"}, "name", mock(Serializable.class));
+    instance.removeNode(self, new String[] {"test"}, "name");
+    instance.pushBestEffortsData(self, "name", mock(Serializable.class));
+    verify(under, never()).addNode(any(), any(), any(), any());
+    verify(under, never()).removeNode(any(), any(), any());
+    verify(under, never()).pushBestEffortsData(any(), any(), any());
+
+    // promoted to active
+    passive.set(false);
+
+    instance.addNode(self, new String[] {"test"}, "name", mock(Serializable.class));
+    instance.removeNode(self, new String[] {"test"}, "name");
+    instance.pushBestEffortsData(self, "name", mock(Serializable.class));
+    verify(under).addNode(any(), any(), any(), any());
+    verify(under).removeNode(any(), any(), any());
+    verify(under).pushBestEffortsData(any(), any(), any());
   }
 }

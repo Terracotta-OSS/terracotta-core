@@ -657,6 +657,11 @@ public class PassthroughServerProcess implements MessageHandler, PassthroughDump
       }
 
       @Override
+      public <T> List<Class<? extends T>> getImplementations(Class<T> type) {
+        throw new UnsupportedOperationException("Not supported yet.");
+      }
+
+      @Override
       public ServerJMX getManagement() {
         return null;
       }

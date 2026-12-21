@@ -23,15 +23,16 @@ import org.terracotta.monitoring.PlatformServer;
 
 import java.io.Serializable;
 import java.util.Collection;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 class IStripeMonitoringWrapper implements IStripeMonitoring {
 
   private final Collection<IStripeMonitoring> underlying;
   private final Logger logger;
-  private boolean isPassive;
+  private Supplier<Boolean> isPassive;
 
-  public IStripeMonitoringWrapper(boolean isPassive, Collection<IStripeMonitoring> underlying, Logger logger) {
+  public IStripeMonitoringWrapper(Supplier<Boolean> isPassive, Collection<IStripeMonitoring> underlying, Logger logger) {
     this.underlying = underlying;
     this.logger = logger;
     this.isPassive = isPassive;
@@ -40,7 +41,6 @@ class IStripeMonitoringWrapper implements IStripeMonitoring {
   @Override
   public void serverDidBecomeActive(PlatformServer self) {
     try {
-      isPassive = false;
       underlying.forEach(u->u.serverDidBecomeActive(self));
     } catch (Exception e) {
       logger.warn("caught exception while invoking serverDidBecomeActive", e);
@@ -68,7 +68,7 @@ class IStripeMonitoringWrapper implements IStripeMonitoring {
   @Override
   public boolean addNode(PlatformServer sender, String[] parents, String name, Serializable value) {
     try {
-      return buildSelectiveStream(isPassive).map(u->u.addNode(sender, parents, name, value)).reduce(Boolean.TRUE, (m,n)->m&n);
+      return buildSelectiveStream(isPassive.get()).map(u->u.addNode(sender, parents, name, value)).reduce(Boolean.TRUE, (m,n)->m&n);
     } catch (Exception e) {
       logger.warn("caught exception while invoking addNode", e);
     }
@@ -78,7 +78,7 @@ class IStripeMonitoringWrapper implements IStripeMonitoring {
   @Override
   public boolean removeNode(PlatformServer sender, String[] parents, String name) {
     try {
-      return buildSelectiveStream(isPassive).map(u->u.removeNode(sender, parents, name)).reduce(Boolean.TRUE, (m,n)->m&n);
+      return buildSelectiveStream(isPassive.get()).map(u->u.removeNode(sender, parents, name)).reduce(Boolean.TRUE, (m,n)->m&n);
     } catch (Exception e) {
       logger.warn("caught exception while invoking removeNode", e);
     }
@@ -88,7 +88,7 @@ class IStripeMonitoringWrapper implements IStripeMonitoring {
   @Override
   public void pushBestEffortsData(PlatformServer sender, String name, Serializable data) {
     try {
-      buildSelectiveStream(isPassive).forEach(u->u.pushBestEffortsData(sender, name, data));
+      buildSelectiveStream(isPassive.get()).forEach(u->u.pushBestEffortsData(sender, name, data));
     } catch (Exception e) {
       logger.warn("caught exception while invoking pushBestEffortsData", e);
     }
