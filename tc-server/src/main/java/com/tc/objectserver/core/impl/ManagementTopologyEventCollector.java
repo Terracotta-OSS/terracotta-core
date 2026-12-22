@@ -32,6 +32,7 @@ import org.terracotta.monitoring.PlatformMonitoringConstants;
 
 import com.tc.l2.state.StateManager;
 import com.tc.net.ClientID;
+import com.tc.net.core.TCConnection;
 import com.tc.net.protocol.tcm.MessageChannel;
 import com.tc.object.ClientInstanceID;
 import com.tc.object.EntityDescriptor;
@@ -46,6 +47,7 @@ import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Properties;
 import java.util.stream.Collectors;
 import org.terracotta.monitoring.ServerState;
 
@@ -63,12 +65,16 @@ public class ManagementTopologyEventCollector implements ITopologyEventCollector
   private final Map<ClientID, Collection<FetchID>> incomingDisconnects;
   private final Map<ClientID, Collection<ClientInstanceID>> incomingReleases;
   private final Map<ClientID, Collection<ResolvedDescriptors>> incomingFetches;
+  private final Set<TCConnection> connections;
+  private final Set<String> voters;
   private boolean isActiveState;
 
   public ManagementTopologyEventCollector(IMonitoringProducer serviceInterface) {
     this.serviceInterface = serviceInterface;
-    this.connectedClients = new HashSet<ClientID>();
-    this.entities = new HashMap<Long, EntityID>();
+    this.connectedClients = new HashSet<>();
+    this.connections = new HashSet<>();
+    this.voters = new HashSet<>();
+    this.entities = new HashMap<>();
     this.incomingReleases = new HashMap<>();
     this.incomingFetches = new HashMap<>();
     this.incomingDisconnects = new HashMap<>();
@@ -115,6 +121,30 @@ public class ManagementTopologyEventCollector implements ITopologyEventCollector
       this.serviceInterface.addNode(PlatformMonitoringConstants.PLATFORM_PATH, PlatformMonitoringConstants.STATE_NODE_NAME, new ServerState(stateValue, System.currentTimeMillis(), activateTime));
     }
     LOGGER.debug("server entered state " + state + " at " + activateTime);
+  }
+
+  public synchronized void connectionOpened(TCConnection connection, Properties description) {
+    if (connections.add(connection)) {
+      this.serviceInterface.addNode(PlatformMonitoringConstants.CONNECTIONS_PATH, Integer.toString(System.identityHashCode(connection)), description);
+    }
+  }
+
+  public synchronized void connectionClosed(TCConnection connection, Properties description) {
+    if (connections.remove(connection)) {
+      this.serviceInterface.removeNode(PlatformMonitoringConstants.CONNECTIONS_PATH, Integer.toString(System.identityHashCode(connection)));
+    }
+  }
+
+  public synchronized void voterAdded(String id, Properties description) {
+    if (voters.add(id)) {
+      this.serviceInterface.addNode(PlatformMonitoringConstants.VOTERS_PATH, id, description);
+    }
+  }
+
+  public synchronized void voterRemoved(String id, Properties description) {
+    if (voters.remove(id)) {
+      this.serviceInterface.removeNode(PlatformMonitoringConstants.VOTERS_PATH, id);
+    }
   }
 
   @Override

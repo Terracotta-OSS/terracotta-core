@@ -1,6 +1,6 @@
 /*
  *  Copyright Terracotta, Inc.
- *  Copyright IBM Corp. 2024, 2025
+ *  Copyright IBM Corp. 2024, 2026
  *
  *  Licensed under the Apache License, Version 2.0 (the "License");
  *  you may not use this file except in compliance with the License.
@@ -40,6 +40,7 @@ import com.tc.objectserver.api.ManagedEntity;
 import com.tc.server.ServiceClassLoader;
 import java.io.Closeable;
 import java.util.Arrays;
+import java.util.function.Supplier;
 
 
 /**
@@ -83,7 +84,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
     this.bestEfforts = new BestEffortsMonitoring(timer);
     this.classLoader = new ServiceClassLoader(loader);
   }
-  
+
   public void start() {
     this.timer.start();
   }
@@ -97,7 +98,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
       Thread.currentThread().interrupt();
     }
   }
-  
+
   @Override
   public synchronized void entityCreated(ManagedEntity sender) {
 
@@ -122,7 +123,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
   public synchronized <T> T getService(long consumerID, ManagedEntity owningEntity, ServiceConfiguration<T> configuration) {
     Class<T> type = configuration.getServiceType();
     // If we are caching, make sure that we have a node.
-    IStripeMonitoring underlyingCollector = getIStripeMonitoringService(consumerID);
+    IStripeMonitoring underlyingCollector = getIStripeMonitoringService(()->null != this.cachedTreeRoot, consumerID);
 
     T service = null;
     if (null != underlyingCollector) {
@@ -168,20 +169,19 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
 
   public synchronized void serverIsActive() {
     // Tell the ID0 instance that the server is active.
-    IStripeMonitoring platformCollector = getIStripeMonitoringService(ServiceProvider.PLATFORM_CONSUMER_ID);
+    IStripeMonitoring platformCollector = getIStripeMonitoringService(()->false, ServiceProvider.PLATFORM_CONSUMER_ID);
 
     // Note that the underlying collector will be present for all or none of the consumerIDs.
     if (null != platformCollector) {
       platformCollector.serverDidBecomeActive(this.thisServer);
 
-      // Pass our cached state into the underlying services and then drop our cache and pipe to the active
       for (Map.Entry<Long, CacheNode> entry : this.cachedTreeRoot.entrySet()) {
         long consumerID = entry.getKey();
-        IStripeMonitoring underlyingCollector = getIStripeMonitoringService(consumerID);
+        IStripeMonitoring underlyingCollector = getIStripeMonitoringService(()->false, consumerID);
         walkCacheChildren(new String[0], entry.getValue().children, new CacheWalker() {
           @Override
           public void didEnterNode(String[] parents, String name, Serializable value) {
-            underlyingCollector.addNode(LocalMonitoringProducer.this.thisServer, parents, name, value);
+            underlyingCollector.replayNode(LocalMonitoringProducer.this.thisServer, parents, name, value);
           }});
       }
 
@@ -236,7 +236,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
     }
 
     // Notify the platform collector.
-    IStripeMonitoring platformCollector = getIStripeMonitoringService(ServiceProvider.PLATFORM_CONSUMER_ID);
+    IStripeMonitoring platformCollector = getIStripeMonitoringService(()->false, ServiceProvider.PLATFORM_CONSUMER_ID);
     if (null != platformCollector) {
       platformCollector.serverDidJoinStripe(platformServer);
     }
@@ -247,7 +247,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
     PlatformServer platformServer = this.otherServers.remove(nodeID);
     if (null != platformServer) {
       // Notify the platform collector.
-      IStripeMonitoring platformCollector = getIStripeMonitoringService(ServiceProvider.PLATFORM_CONSUMER_ID);
+      IStripeMonitoring platformCollector = getIStripeMonitoringService(()->false, ServiceProvider.PLATFORM_CONSUMER_ID);
       if (null != platformCollector) {
         platformCollector.serverDidLeaveStripe(platformServer);
       }
@@ -259,7 +259,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
     if (this.cachedTreeRoot != null) {
       LOGGER.error("tree root is not null");
     } else {
-      IStripeMonitoring underlyingCollector = getIStripeMonitoringService(consumerID);
+      IStripeMonitoring underlyingCollector = getIStripeMonitoringService(()->false, consumerID);
       if (null != underlyingCollector) {
         PlatformServer sendingServer = this.otherServers.get(sender);
         if (sendingServer == null) {
@@ -276,7 +276,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
     if (this.cachedTreeRoot != null) {
       LOGGER.error("tree root is not null");
     } else {
-      IStripeMonitoring underlyingCollector = getIStripeMonitoringService(consumerID);
+      IStripeMonitoring underlyingCollector = getIStripeMonitoringService(()->false, consumerID);
       if (null != underlyingCollector) {
         PlatformServer sendingServer = this.otherServers.get(sender);
         if (sendingServer == null) {
@@ -294,7 +294,7 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
       LOGGER.error("tree root is not null");
     } else {
       for (int i = 0; i < consumerIDs.length; ++i) {
-        IStripeMonitoring underlyingCollector = getIStripeMonitoringService(consumerIDs[i]);
+        IStripeMonitoring underlyingCollector = getIStripeMonitoringService(()->false, consumerIDs[i]);
         if (null != underlyingCollector) {
           PlatformServer sendingServer = this.otherServers.get(sender);
           if (sendingServer == null) {
@@ -316,10 +316,10 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
     return (null == this.cachedTreeRoot);
   }
 
-  private IStripeMonitoring getIStripeMonitoringService(long consumerID) {
+  private IStripeMonitoring getIStripeMonitoringService(Supplier<Boolean> passiveCheck, long consumerID) {
     Collection<IStripeMonitoring> collectors = this.globalRegistry.subRegistry(consumerID).getServices(new BasicServiceConfiguration<>(IStripeMonitoring.class));
     if(collectors != null) {
-      return new IStripeMonitoringWrapper(collectors, LOGGER);
+      return new IStripeMonitoringWrapper(passiveCheck, collectors, LOGGER);
     }
     return null;
   }
@@ -340,14 +340,12 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
         // This could be cached so we can also send it to any waiting active and return success.
         if (null != LocalMonitoringProducer.this.activeWrapper) {
           LocalMonitoringProducer.this.activeWrapper.addNode(consumerID, parents, name, value);
+          didStore = true;
         }
-        didStore = true;
       }
-    } else {
-      // This means we are active so just pass it through.
-      didStore = underlyingCollector.addNode(LocalMonitoringProducer.this.thisServer, parents, name, value);
     }
-    return didStore;
+
+    return underlyingCollector.addNode(LocalMonitoringProducer.this.thisServer, parents, name, value) || didStore;
   }
 
   private synchronized boolean removeNodeFromShim(long consumerID, IStripeMonitoring underlyingCollector, String[] parents, String name) {
@@ -366,21 +364,19 @@ public class LocalMonitoringProducer implements ImplementationProvidedServicePro
           didRemove = true;
         }
       }
-    } else {
-      // This means we are active so just pass it through.
-      didRemove = underlyingCollector.removeNode(this.thisServer, parents, name);
     }
-    return didRemove;
+
+
+    return underlyingCollector.removeNode(this.thisServer, parents, name) || didRemove;
   }
 
   private synchronized void pushBestEffortsFromShim(long consumerID, IStripeMonitoring underlyingCollector, String name, Serializable data) {
     if (null != this.bestEfforts) {
       // Pass this to the BestEffortsMonitoring object so it can handle this.
       this.bestEfforts.pushBestEfforts(consumerID, name, data);
-    } else {
-      // We are the active so just push this through.
-      underlyingCollector.pushBestEffortsData(this.thisServer, name, data);
     }
+// always push to underlying
+    underlyingCollector.pushBestEffortsData(this.thisServer, name, data);
   }
 
   private CacheNode findParent(long consumerID, String[] parents) {
